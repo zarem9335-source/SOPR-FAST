@@ -1,0 +1,486 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SOPR FAST — Admin Control Plane</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.3/dist/cdn.min.js"></script>
+  <style>
+    body { background-color: #090b10; color: #e2e8f0; font-family: 'Inter', system-ui, sans-serif; }
+    .glass { background: rgba(17, 22, 34, 0.85); backdrop-filter: blur(12px); border: 1px solid rgba(56, 189, 248, 0.14); }
+    .neon-border { box-shadow: 0 0 20px rgba(14, 165, 233, 0.15); }
+  </style>
+</head>
+<body class="min-h-screen antialiased" x-data="adminApp()" x-init="init()">
+
+  <!-- Toast Notification -->
+  <div x-show="toast.show" x-transition class="fixed bottom-5 right-5 z-50 px-5 py-3 rounded-lg shadow-2xl border text-sm font-medium"
+       :class="toast.type === 'error' ? 'bg-red-950/90 border-red-500 text-red-200' : 'bg-emerald-950/90 border-emerald-500 text-emerald-200'">
+    <span x-text="toast.message"></span>
+  </div>
+
+  <!-- LOGIN SCREEN -->
+  <div x-show="!token" class="min-h-screen flex items-center justify-center p-4 bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-sky-900/20 via-[#090b10] to-[#090b10]">
+    <div class="glass neon-border w-full max-w-md rounded-2xl p-8">
+      <div class="flex items-center gap-3 mb-6">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-sky-500 to-indigo-600 flex items-center justify-center font-black text-white text-lg">S</div>
+        <div>
+          <h1 class="text-xl font-bold tracking-wider text-white">SOPR FAST</h1>
+          <p class="text-xs text-sky-400 uppercase tracking-widest">Admin Command Center</p>
+        </div>
+      </div>
+      <form @submit.prevent="login()" class="space-y-4">
+        <div>
+          <label class="block text-xs uppercase text-slate-400 mb-1">Admin Username</label>
+          <input type="text" x-model="loginForm.username" required class="w-full px-4 py-2.5 rounded-lg bg-slate-900/90 border border-slate-700 text-white focus:border-sky-500 focus:outline-none" />
+        </div>
+        <div>
+          <label class="block text-xs uppercase text-slate-400 mb-1">Password</label>
+          <input type="password" x-model="loginForm.password" required class="w-full px-4 py-2.5 rounded-lg bg-slate-900/90 border border-slate-700 text-white focus:border-sky-500 focus:outline-none" />
+        </div>
+        <button type="submit" class="w-full py-3 rounded-lg bg-gradient-to-r from-sky-500 to-indigo-600 hover:from-sky-400 hover:to-indigo-500 text-white font-semibold tracking-wide transition">
+          Sign In to Control Plane
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- MAIN ADMIN DASHBOARD -->
+  <div x-show="token" x-cloak class="min-h-screen flex flex-col">
+    <!-- Top Navbar -->
+    <header class="glass border-b border-slate-800 px-6 py-4 flex items-center justify-between sticky top-0 z-30">
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-lg bg-gradient-to-br from-sky-500 to-indigo-600 flex items-center justify-center font-black text-white">S</div>
+        <span class="font-bold text-lg tracking-wider text-white">SOPR FAST <span class="text-xs font-normal text-sky-400 ml-1">ADMIN</span></span>
+      </div>
+      <nav class="flex items-center gap-2">
+        <button @click="tab = 'servers'" :class="tab === 'servers' ? 'bg-sky-500/20 text-sky-400 border-sky-500/40' : 'text-slate-400 border-transparent hover:text-white'" class="px-4 py-2 rounded-lg border text-sm font-medium transition">WireGuard Nodes</button>
+        <button @click="tab = 'subscriptions'" :class="tab === 'subscriptions' ? 'bg-sky-500/20 text-sky-400 border-sky-500/40' : 'text-slate-400 border-transparent hover:text-white'" class="px-4 py-2 rounded-lg border text-sm font-medium transition">Subscriptions</button>
+        <button @click="tab = 'licenses'" :class="tab === 'licenses' ? 'bg-sky-500/20 text-sky-400 border-sky-500/40' : 'text-slate-400 border-transparent hover:text-white'" class="px-4 py-2 rounded-lg border text-sm font-medium transition">License Keys</button>
+        <button @click="tab = 'games'" :class="tab === 'games' ? 'bg-sky-500/20 text-sky-400 border-sky-500/40' : 'text-slate-400 border-transparent hover:text-white'" class="px-4 py-2 rounded-lg border text-sm font-medium transition">Supported Games</button>
+      </nav>
+      <button @click="logout()" class="text-xs px-3 py-2 rounded-lg bg-slate-800 hover:bg-red-950 hover:text-red-300 text-slate-300 transition">Logout</button>
+    </header>
+
+    <main class="max-w-7xl w-full mx-auto p-6 space-y-6 flex-1">
+      <!-- KPI Cards -->
+      <div class="grid grid-cols-2 md:grid-cols-5 gap-4">
+        <div class="glass rounded-xl p-4">
+          <div class="text-xs text-slate-400 uppercase">Total Nodes</div>
+          <div class="text-2xl font-bold text-white mt-1" x-text="stats.total_nodes">0</div>
+        </div>
+        <div class="glass rounded-xl p-4">
+          <div class="text-xs text-slate-400 uppercase">Online Nodes</div>
+          <div class="text-2xl font-bold text-emerald-400 mt-1" x-text="stats.online_nodes">0</div>
+        </div>
+        <div class="glass rounded-xl p-4">
+          <div class="text-xs text-slate-400 uppercase">Total Licenses</div>
+          <div class="text-2xl font-bold text-white mt-1" x-text="stats.total_licenses">0</div>
+        </div>
+        <div class="glass rounded-xl p-4">
+          <div class="text-xs text-slate-400 uppercase">Active Users</div>
+          <div class="text-2xl font-bold text-sky-400 mt-1" x-text="stats.active_licenses">0</div>
+        </div>
+        <div class="glass rounded-xl p-4">
+          <div class="text-xs text-slate-400 uppercase">Supported Games</div>
+          <div class="text-2xl font-bold text-indigo-400 mt-1" x-text="stats.total_games">0</div>
+        </div>
+      </div>
+
+      <!-- TAB 1: WIREGUARD SERVERS -->
+      <section x-show="tab === 'servers'" class="space-y-6">
+        <div class="grid md:grid-cols-2 gap-6">
+          <!-- Paste .conf Form -->
+          <div class="glass rounded-xl p-6 space-y-4">
+            <h2 class="text-base font-semibold text-white">Quick Import WireGuard <code>.conf</code></h2>
+            <div class="grid grid-cols-3 gap-3">
+              <input type="text" placeholder="Node Name (e.g. DE - Frankfurt 01)" x-model="confForm.name" class="col-span-2 px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-sm" />
+              <input type="text" placeholder="Country (DE)" maxlength="4" x-model="confForm.country_code" class="px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-sm uppercase" />
+            </div>
+            <div class="grid grid-cols-2 gap-3">
+              <input type="text" placeholder="Region (Europe)" x-model="confForm.region" class="px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-sm" />
+              <input type="text" placeholder="Tags (comma-sep: FPS, Low Ping)" x-model="confForm.tagsStr" class="px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-sm" />
+            </div>
+            <textarea rows="5" placeholder="[Interface]&#10;PrivateKey = ...&#10;Address = 10.66.66.2/32&#10;&#10;[Peer]&#10;PublicKey = ...&#10;Endpoint = 1.2.3.4:51820" x-model="confForm.raw_conf" class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-xs font-mono"></textarea>
+            <button @click="importRawConf()" class="px-4 py-2 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-sm font-medium">Import WireGuard Node</button>
+          </div>
+
+          <!-- Manual Structured Node Form -->
+          <div class="glass rounded-xl p-6 space-y-3">
+            <h2 class="text-base font-semibold text-white">Manual Node Configuration</h2>
+            <div class="grid grid-cols-3 gap-3">
+              <input type="text" placeholder="Display Name" x-model="manualNode.name" class="col-span-2 px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-sm" />
+              <input type="text" placeholder="CC (US)" x-model="manualNode.country_code" class="px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-sm uppercase" />
+            </div>
+            <div class="grid grid-cols-2 gap-3">
+              <input type="text" placeholder="Endpoint (IP:Port)" x-model="manualNode.endpoint" class="px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-sm font-mono" />
+              <input type="text" placeholder="Client IP (10.66.66.2/32)" x-model="manualNode.client_address" class="px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-sm font-mono" />
+            </div>
+            <input type="text" placeholder="Server Peer PublicKey" x-model="manualNode.public_key" class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-xs font-mono" />
+            <input type="text" placeholder="Client Interface PrivateKey" x-model="manualNode.private_key" class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-xs font-mono" />
+            <div class="grid grid-cols-3 gap-3">
+              <input type="number" placeholder="MTU (1380)" x-model.number="manualNode.mtu" class="px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-sm" />
+              <input type="number" placeholder="Keepalive (20)" x-model.number="manualNode.persistent_keepalive" class="px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-sm" />
+              <input type="text" placeholder="Region" x-model="manualNode.region" class="px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-sm" />
+            </div>
+            <button @click="createManualNode()" class="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-medium">Add Server Node</button>
+          </div>
+        </div>
+
+        <!-- Nodes Table -->
+        <div class="glass rounded-xl overflow-hidden">
+          <table class="w-full text-left text-sm">
+            <thead class="bg-slate-900/90 text-xs uppercase text-slate-400">
+              <tr>
+                <th class="p-4">Node</th>
+                <th class="p-4">Region</th>
+                <th class="p-4">Endpoint</th>
+                <th class="p-4">MTU / KA</th>
+                <th class="p-4">Status</th>
+                <th class="p-4 text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-800/80">
+              <template x-for="node in servers" :key="node.id">
+                <tr class="hover:bg-slate-900/40">
+                  <td class="p-4 font-medium text-white">
+                    <span class="px-2 py-0.5 rounded bg-slate-800 text-xs font-mono mr-2" x-text="node.country_code"></span>
+                    <span x-text="node.name"></span>
+                  </td>
+                  <td class="p-4 text-slate-400" x-text="node.region"></td>
+                  <td class="p-4 font-mono text-xs text-sky-400" x-text="node.endpoint"></td>
+                  <td class="p-4 text-xs text-slate-400" x-text="node.mtu + ' / ' + node.persistent_keepalive + 's'"></td>
+                  <td class="p-4">
+                    <button @click="toggleNodeStatus(node)" class="px-2.5 py-1 rounded-full text-xs font-semibold"
+                            :class="node.enabled && node.status === 'online' ? 'bg-emerald-500/20 text-emerald-400' : 'bg-amber-500/20 text-amber-400'"
+                            x-text="node.enabled && node.status === 'online' ? 'ONLINE' : 'MAINTENANCE'"></button>
+                  </td>
+                  <td class="p-4 text-right space-x-2">
+                    <button @click="deleteNode(node.id)" class="text-xs px-3 py-1.5 rounded bg-red-950/70 hover:bg-red-900 text-red-300">Delete</button>
+                  </td>
+                </tr>
+              </template>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- TAB 2: WIREGUARD SUBSCRIPTIONS (ADMIN-ONLY) -->
+      <section x-show="tab === 'subscriptions'" class="space-y-6">
+        <div class="glass rounded-xl p-6 space-y-4">
+          <h2 class="text-base font-semibold text-white">Add WireGuard Subscription Feed (Admin-Side Auto-Importer)</h2>
+          <p class="text-xs text-slate-400">Paste an HTTPS WireGuard subscription link (supports Base64, JSON, or multi-block INI). End-users never see subscription URLs.</p>
+          <div class="grid md:grid-cols-4 gap-3">
+            <input type="text" placeholder="Provider Name (e.g. Global WG Pool)" x-model="subForm.name" class="px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-sm" />
+            <input type="url" placeholder="https://provider.example.com/wg-sub?token=..." x-model="subForm.url" class="md:col-span-2 px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-sm font-mono" />
+            <button @click="addSubscription()" class="px-4 py-2 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-sm font-medium">Add & Sync Now</button>
+          </div>
+        </div>
+
+        <div class="glass rounded-xl overflow-hidden">
+          <table class="w-full text-left text-sm">
+            <thead class="bg-slate-900/90 text-xs uppercase text-slate-400">
+              <tr>
+                <th class="p-4">Name</th>
+                <th class="p-4">Subscription URL</th>
+                <th class="p-4">Synced Nodes</th>
+                <th class="p-4">Last Sync Status</th>
+                <th class="p-4 text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-800/80">
+              <template x-for="sub in subscriptions" :key="sub.id">
+                <tr>
+                  <td class="p-4 font-semibold text-white" x-text="sub.name"></td>
+                  <td class="p-4 font-mono text-xs text-slate-400 truncate max-w-xs" x-text="sub.url"></td>
+                  <td class="p-4 font-bold text-sky-400" x-text="sub.node_count"></td>
+                  <td class="p-4 text-xs text-slate-300" x-text="sub.last_status"></td>
+                  <td class="p-4 text-right space-x-2">
+                    <button @click="syncSubscription(sub.id)" class="text-xs px-3 py-1.5 rounded bg-sky-600/30 hover:bg-sky-600/50 text-sky-300">Sync Now</button>
+                    <button @click="deleteSubscription(sub.id)" class="text-xs px-3 py-1.5 rounded bg-red-950/70 hover:bg-red-900 text-red-300">Remove</button>
+                  </td>
+                </tr>
+              </template>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- TAB 3: LICENSE KEYS -->
+      <section x-show="tab === 'licenses'" class="space-y-6">
+        <div class="glass rounded-xl p-6 flex flex-wrap items-end gap-4">
+          <div>
+            <label class="block text-xs text-slate-400 mb-1">Quantity</label>
+            <input type="number" min="1" max="500" x-model.number="licForm.count" class="w-28 px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-sm" />
+          </div>
+          <div>
+            <label class="block text-xs text-slate-400 mb-1">Duration</label>
+            <select x-model.number="licForm.duration_days" class="px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-sm">
+              <option value="7">7 Days (Trial / Weekly)</option>
+              <option value="30">30 Days (Monthly)</option>
+              <option value="90">90 Days (Quarterly)</option>
+              <option value="365">365 Days (1 Year)</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs text-slate-400 mb-1">Max PCs (HWIDs)</label>
+            <input type="number" min="1" max="10" x-model.number="licForm.max_devices" class="w-24 px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-sm" />
+          </div>
+          <div class="flex-1 min-w-[200px]">
+            <label class="block text-xs text-slate-400 mb-1">Customer / Batch Note</label>
+            <input type="text" placeholder="e.g. Discord Order #4012" x-model="licForm.note" class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-sm" />
+          </div>
+          <button @click="generateLicenses()" class="px-5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-semibold">Generate SOPR Keys</button>
+        </div>
+
+        <div class="glass rounded-xl overflow-x-auto">
+          <table class="w-full text-left text-sm">
+            <thead class="bg-slate-900/90 text-xs uppercase text-slate-400">
+              <tr>
+                <th class="p-4">License Key</th>
+                <th class="p-4">Plan / Expiry</th>
+                <th class="p-4">HWID Binding</th>
+                <th class="p-4">Last Seen</th>
+                <th class="p-4">Status</th>
+                <th class="p-4 text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-800/80">
+              <template x-for="lic in licenses" :key="lic.id">
+                <tr>
+                  <td class="p-4 font-mono font-bold text-sky-400 select-all" x-text="lic.key"></td>
+                  <td class="p-4 text-xs">
+                    <div class="text-white" x-text="lic.duration_days + ' Days'"></div>
+                    <div class="text-slate-400" x-text="lic.expires_at ? 'Exp: ' + new Date(lic.expires_at).toLocaleDateString() : 'Unactivated'"></div>
+                  </td>
+                  <td class="p-4 text-xs font-mono">
+                    <span class="text-slate-300" x-text="lic.bound_hwids.length + '/' + lic.max_devices + ' bound'"></span>
+                    <div class="text-[11px] text-slate-500 truncate max-w-[140px]" x-text="lic.bound_hwids[0] || 'None'"></div>
+                  </td>
+                  <td class="p-4 text-xs text-slate-400" x-text="lic.last_seen_at ? new Date(lic.last_seen_at).toLocaleString() : 'Never'"></td>
+                  <td class="p-4">
+                    <span class="px-2 py-1 rounded text-xs font-semibold"
+                          :class="lic.is_revoked ? 'bg-red-500/20 text-red-400' : (lic.activated_at ? 'bg-emerald-500/20 text-emerald-400' : 'bg-slate-700 text-slate-300')"
+                          x-text="lic.is_revoked ? 'REVOKED' : (lic.activated_at ? 'ACTIVE' : 'UNUSED')"></span>
+                  </td>
+                  <td class="p-4 text-right space-x-1.5 whitespace-nowrap">
+                    <button @click="resetHwid(lic.id)" class="text-xs px-2.5 py-1 rounded bg-amber-500/20 hover:bg-amber-500/30 text-amber-300">Reset HWID</button>
+                    <button @click="extendLicense(lic.id)" class="text-xs px-2.5 py-1 rounded bg-sky-500/20 hover:bg-sky-500/30 text-sky-300">+30d</button>
+                    <button @click="toggleRevoke(lic.id)" class="text-xs px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-200" x-text="lic.is_revoked ? 'Unban' : 'Revoke'"></button>
+                    <button @click="deleteLicense(lic.id)" class="text-xs px-2.5 py-1 rounded bg-red-950/70 hover:bg-red-900 text-red-300">Del</button>
+                  </td>
+                </tr>
+              </template>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- TAB 4: SUPPORTED GAMES -->
+      <section x-show="tab === 'games'" class="space-y-6">
+        <div class="glass rounded-xl p-6 grid md:grid-cols-5 gap-3">
+          <input type="text" placeholder="Game Title (e.g. Overwatch 2)" x-model="gameForm.name" class="px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-sm" />
+          <input type="text" placeholder="Category (FPS / MOBA)" x-model="gameForm.category" class="px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-sm" />
+          <input type="text" placeholder="Icon URL (optional)" x-model="gameForm.icon_url" class="px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-sm" />
+          <input type="text" placeholder="Executables (Overwatch.exe)" x-model="gameForm.exeStr" class="px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-sm font-mono" />
+          <button @click="addGame()" class="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-medium">Add Game</button>
+        </div>
+
+        <div class="grid sm:grid-cols-2 md:grid-cols-4 gap-4">
+          <template x-for="g in games" :key="g.id">
+            <div class="glass rounded-xl p-4 flex items-center justify-between">
+              <div class="flex items-center gap-3 overflow-hidden">
+                <img :src="g.icon_url || 'https://img.icons8.com/fluency/96/controller.png'" class="w-10 h-10 rounded-lg object-cover bg-slate-800" />
+                <div class="truncate">
+                  <div class="font-semibold text-white text-sm truncate" x-text="g.name"></div>
+                  <div class="text-xs font-mono text-sky-400 truncate" x-text="g.executables.join(', ')"></div>
+                </div>
+              </div>
+              <button @click="deleteGame(g.id)" class="text-xs text-red-400 hover:text-red-300 ml-2">✕</button>
+            </div>
+          </template>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script>
+    function adminApp() {
+      return {
+        token: localStorage.getItem('sopr_admin_token') || '',
+        tab: 'servers',
+        toast: { show: false, message: '', type: 'ok' },
+        loginForm: { username: 'admin', password: '' },
+        stats: { total_nodes: 0, online_nodes: 0, total_licenses: 0, active_licenses: 0, total_games: 0 },
+        servers: [],
+        subscriptions: [],
+        licenses: [],
+        games: [],
+        confForm: { name: '', country_code: 'DE', region: 'Europe', tagsStr: 'FPS, Low Ping', raw_conf: '' },
+        manualNode: { name: '', country_code: 'US', region: 'North America', endpoint: '', public_key: '', private_key: '', client_address: '10.66.66.2/32', mtu: 1380, persistent_keepalive: 20 },
+        subForm: { name: '', url: '' },
+        licForm: { count: 1, duration_days: 30, max_devices: 1, note: '' },
+        gameForm: { name: '', category: 'FPS', icon_url: '', exeStr: '' },
+
+        notify(msg, type = 'ok') {
+          this.toast = { show: true, message: msg, type };
+          setTimeout(() => this.toast.show = false, 3500);
+        },
+
+        async api(path, opts = {}) {
+          const headers = { 'Content-Type': 'application/json', ...(opts.headers || {}) };
+          if (this.token) headers['Authorization'] = `Bearer ${this.token}`;
+          const res = await fetch(path, { ...opts, headers });
+          if (res.status === 401) { this.logout(); throw new Error('Session expired'); }
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.detail || 'Request failed');
+          return data;
+        },
+
+        async init() {
+          if (this.token) await this.refreshAll();
+        },
+
+        async login() {
+          try {
+            const data = await this.api('/api/admin/login', { method: 'POST', body: JSON.stringify(this.loginForm) });
+            this.token = data.access_token;
+            localStorage.setItem('sopr_admin_token', this.token);
+            await this.refreshAll();
+            this.notify('Authenticated to SOPR FAST Control Plane');
+          } catch (e) { this.notify(e.message, 'error'); }
+        },
+
+        logout() {
+          this.token = '';
+          localStorage.removeItem('sopr_admin_token');
+        },
+
+        async refreshAll() {
+          try {
+            const [stats, servers, subs, lics, games] = await Promise.all([
+              this.api('/api/admin/stats'),
+              this.api('/api/admin/servers'),
+              this.api('/api/admin/subscriptions'),
+              this.api('/api/admin/licenses'),
+              this.api('/api/admin/games'),
+            ]);
+            this.stats = stats; this.servers = servers; this.subscriptions = subs; this.licenses = lics; this.games = games;
+          } catch (e) { console.error(e); }
+        },
+
+        async importRawConf() {
+          try {
+            await this.api('/api/admin/servers/import-conf', {
+              method: 'POST',
+              body: JSON.stringify({
+                name: this.confForm.name,
+                country_code: this.confForm.country_code,
+                region: this.confForm.region,
+                tags: this.confForm.tagsStr.split(',').map(s => s.trim()).filter(Boolean),
+                raw_conf: this.confForm.raw_conf,
+              })
+            });
+            this.confForm.raw_conf = '';
+            await this.refreshAll();
+            this.notify('WireGuard node imported');
+          } catch (e) { this.notify(e.message, 'error'); }
+        },
+
+        async createManualNode() {
+          try {
+            await this.api('/api/admin/servers', { method: 'POST', body: JSON.stringify(this.manualNode) });
+            await this.refreshAll();
+            this.notify('Manual node created');
+          } catch (e) { this.notify(e.message, 'error'); }
+        },
+
+        async toggleNodeStatus(node) {
+          const next = node.status === 'online' ? 'maintenance' : 'online';
+          await this.api(`/api/admin/servers/${node.id}`, { method: 'PATCH', body: JSON.stringify({ status: next }) });
+          await this.refreshAll();
+        },
+
+        async deleteNode(id) {
+          await this.api(`/api/admin/servers/${id}`, { method: 'DELETE' });
+          await this.refreshAll();
+          this.notify('Node deleted');
+        },
+
+        async addSubscription() {
+          try {
+            await this.api('/api/admin/subscriptions', { method: 'POST', body: JSON.stringify(this.subForm) });
+            this.subForm = { name: '', url: '' };
+            await this.refreshAll();
+            this.notify('Subscription added & synced');
+          } catch (e) { this.notify(e.message, 'error'); }
+        },
+
+        async syncSubscription(id) {
+          await this.api(`/api/admin/subscriptions/${id}/sync`, { method: 'POST' });
+          await this.refreshAll();
+          this.notify('Subscription synced');
+        },
+
+        async deleteSubscription(id) {
+          await this.api(`/api/admin/subscriptions/${id}`, { method: 'DELETE' });
+          await this.refreshAll();
+        },
+
+        async generateLicenses() {
+          try {
+            await this.api('/api/admin/licenses/generate', { method: 'POST', body: JSON.stringify(this.licForm) });
+            await this.refreshAll();
+            this.notify(`Generated ${this.licForm.count} license key(s)`);
+          } catch (e) { this.notify(e.message, 'error'); }
+        },
+
+        async resetHwid(id) {
+          await this.api(`/api/admin/licenses/${id}/reset-hwid`, { method: 'POST' });
+          await this.refreshAll();
+          this.notify('HWID binding cleared');
+        },
+
+        async extendLicense(id) {
+          await this.api(`/api/admin/licenses/${id}/extend`, { method: 'POST', body: JSON.stringify({ extra_days: 30 }) });
+          await this.refreshAll();
+          this.notify('Extended license by +30 days');
+        },
+
+        async toggleRevoke(id) {
+          await this.api(`/api/admin/licenses/${id}/toggle-revoke`, { method: 'POST' });
+          await this.refreshAll();
+        },
+
+        async deleteLicense(id) {
+          await this.api(`/api/admin/licenses/${id}`, { method: 'DELETE' });
+          await this.refreshAll();
+        },
+
+        async addGame() {
+          try {
+            await this.api('/api/admin/games', {
+              method: 'POST',
+              body: JSON.stringify({
+                name: this.gameForm.name,
+                category: this.gameForm.category,
+                icon_url: this.gameForm.icon_url,
+                executables: this.gameForm.exeStr.split(',').map(s => s.trim()).filter(Boolean),
+              })
+            });
+            this.gameForm = { name: '', category: 'FPS', icon_url: '', exeStr: '' };
+            await this.refreshAll();
+            this.notify('Game added to dynamic catalog');
+          } catch (e) { this.notify(e.message, 'error'); }
+        },
+
+        async deleteGame(id) {
+          await this.api(`/api/admin/games/${id}`, { method: 'DELETE' });
+          await this.refreshAll();
+        }
+      };
+    }
+  </script>
+</body>
+</html>
